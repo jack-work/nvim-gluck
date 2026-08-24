@@ -64,11 +64,7 @@ return {
 					},
 				},
 
-				-- Add more servers as needed
-				-- bashls = {},
-				-- pyright = {},
-				-- tsserver = {},
-				-- rust_analyzer = {},
+				nil_ls = {},  -- Nix LSP (binary provided by Nix extraPackages, not Mason)
 			},
 		},
 
@@ -95,11 +91,24 @@ return {
 				lspconfig[server].setup(server_opts)
 			end
 
-			-- Auto-install and setup servers
+			-- Servers provided by Nix (skip Mason install)
+			local nix_provided = { "nil_ls" }
+			local mason_servers = vim.tbl_filter(function(s)
+				return not vim.tbl_contains(nix_provided, s)
+			end, vim.tbl_keys(opts.servers))
+
+			-- Auto-install and setup Mason-managed servers
 			require("mason-lspconfig").setup({
-				ensure_installed = vim.tbl_keys(opts.servers),
+				ensure_installed = mason_servers,
 				handlers = { setup },
 			})
+
+			-- Setup Nix-provided servers directly
+			for _, server in ipairs(nix_provided) do
+				if opts.servers[server] then
+					setup(server)
+				end
+			end
 
 			-- LSP Keybindings (set when LSP attaches to buffer)
 			vim.api.nvim_create_autocmd("LspAttach", {
