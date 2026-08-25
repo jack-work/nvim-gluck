@@ -13,10 +13,24 @@
 
 return {
   "nvim-treesitter/nvim-treesitter",
+  -- PIN TO master. The default branch is now `main`, a rewrite with a different
+  -- API: it has no `nvim-treesitter.configs` module at all, so the
+  -- `require("nvim-treesitter.configs").setup{...}` call below fails with
+  -- "module 'nvim-treesitter.configs' not found" and the whole config block
+  -- aborts (taking highlighting and the textobject motions with it).
+  --
+  -- master is the API this config -- and the Windows config it was ported from
+  -- -- is written against. Pinning keeps the two boxes behaving identically.
+  -- Migrating to main is a separate job: it needs
+  -- require("nvim-treesitter").setup/install plus vim.treesitter.start() on a
+  -- FileType autocmd, and a matching main-branch textobjects plugin.
+  branch = "master",
   build = ":TSUpdate",
   event = { "BufReadPost", "BufNewFile" },
   cmd = { "TSUpdate", "TSInstall", "TSInstallSync", "TSInstallInfo", "TSModuleInfo", "TSBufToggle" },
-  dependencies = { "nvim-treesitter/nvim-treesitter-textobjects" },
+  dependencies = {
+    { "nvim-treesitter/nvim-treesitter-textobjects", branch = "master" },
+  },
   config = function()
     require("nvim-treesitter.configs").setup({
       ensure_installed = {

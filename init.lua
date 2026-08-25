@@ -22,9 +22,61 @@ vim.opt.smartcase = true
 vim.opt.ignorecase = true
 vim.opt.cursorline = true
 
--- LINUX: kept from the old Linux config. Windows gets the system clipboard for
--- free; here it needs unnamedplus (wl-clipboard is wired into the nvim wrapper).
+-- LINUX: the Windows config gets the system clipboard for free; here it needs
+-- unnamedplus AND an explicit provider.
 vim.opt.clipboard = "unnamedplus"
+
+-- WHY g:clipboard IS PINNED RATHER THAN AUTODETECTED.
+--
+-- WSLg sets WAYLAND_DISPLAY and the nvim wrapper carries wl-clipboard, so
+-- nvim's autodetection picks wl-copy -- and then every single copy fails with:
+--
+--     clipboard: error invoking wl-copy: This seat has no keyboard
+--
+-- Wayland ties clipboard ownership to keyboard focus, and WSLg's seat exposes
+-- no keyboard to a process running in a terminal rather than as a WSLg GUI app.
+-- So the autodetected provider is not merely slow here, it CANNOT work. The
+-- failure is also easy to misread: `:lua vim.fn.setreg('+', x)` followed by
+-- getreg('+') round-trips fine, because that never leaves nvim's own register.
+--
+-- Windows interop is enabled and /mnt/c/.../clip.exe exists, so route through
+-- Windows instead. win32yank is preferred when present (one fast binary, both
+-- directions); otherwise clip.exe copies and PowerShell pastes.
+if vim.fn.has("wsl") == 1 then
+  if vim.fn.executable("win32yank.exe") == 1 then
+    vim.g.clipboard = {
+      name = "win32yank-wsl",
+      copy = {
+        ["+"] = { "win32yank.exe", "-i", "--crlf" },
+        ["*"] = { "win32yank.exe", "-i", "--crlf" },
+      },
+      paste = {
+        ["+"] = { "win32yank.exe", "-o", "--lf" },
+        ["*"] = { "win32yank.exe", "-o", "--lf" },
+      },
+      cache_enabled = 0,
+    }
+  else
+    -- Fallback with no extra install. PowerShell paste costs ~200ms, which is
+    -- noticeable on a held p; add win32yank to neovim.nix to remove that.
+    -- [char]13 is used instead of a PowerShell backtick-r escape so this line
+    -- survives being copied through shells that would eat the backtick.
+    local clip = "/mnt/c/Windows/System32/clip.exe"
+    local pwsh = "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
+    if vim.fn.executable(clip) == 1 and vim.fn.executable(pwsh) == 1 then
+      local paste = {
+        pwsh, "-NoProfile", "-NoLogo", "-Command",
+        "[Console]::Out.Write($(Get-Clipboard -Raw).Replace([char]13,''))",
+      }
+      vim.g.clipboard = {
+        name = "wsl-interop",
+        copy = { ["+"] = { clip }, ["*"] = { clip } },
+        paste = { ["+"] = paste, ["*"] = paste },
+        cache_enabled = 0,
+      }
+    end
+  end
+end
 
 vim.opt.termguicolors = true
 vim.env.COLORTERM = "truecolor"
