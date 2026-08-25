@@ -32,6 +32,17 @@ vim.o.ambiwidth = "single"
 
 vim.g.netrw_bufsettings = "noma nomod nu nowrap ro nobl"
 
+-- Project-local config: source .nvim.lua from the directory nvim was started
+-- in. tree-bear already sources a repo's .nvim.lua, but ONLY for worktrees of a
+-- BARE repo -- a plain clone (aether, for instance) gets nothing from it. exrc
+-- covers the plain-clone case.
+--
+-- This is guarded by vim.secure: the first time a given .nvim.lua is seen you
+-- are asked whether to trust it, and the answer is remembered per file hash. A
+-- file that changes is re-prompted. So this is not "execute arbitrary code from
+-- any directory you cd into".
+vim.o.exrc = true
+
 -- LINUX: the Windows config repoints &shell at pwsh here.
 --
 -- We deliberately do NOT let &shell be fish. This box's login shell IS fish, and
