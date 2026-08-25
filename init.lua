@@ -43,39 +43,52 @@ vim.opt.clipboard = "unnamedplus"
 -- Windows instead. win32yank is preferred when present (one fast binary, both
 -- directions); otherwise clip.exe copies and PowerShell pastes.
 if vim.fn.has("wsl") == 1 then
-  if vim.fn.executable("win32yank.exe") == 1 then
+  -- MEASURED ON THIS BOX, steady state over 10 runs after a warm-up:
+  --   powershell Get-Clipboard   684 ms   <- the old paste path, brutal
+  --   win32yank -o               220 ms   <- the new one
+  --   clip.exe                   101 ms   <- old copy path, BUT SEE BELOW
+  --   OSC 52 copy                  0 ms   <- no process spawned at all
+  --
+  -- clip.exe is NOT used even though it is the fastest of the three, because
+  -- it does not round-trip correctly with win32yank: writing "x\n" with
+  -- clip.exe and reading it back yielded U+0A78, i.e. the bytes 0x78 0x0A
+  -- reinterpreted as UTF-16LE. win32yank paired with itself is byte-correct.
+  -- A fast clipboard that corrupts non-ASCII is not a fast clipboard.
+  --
+  -- OSC 52 would make copy free, and Windows Terminal is set (WT_SESSION), so
+  -- it very likely works. It is NOT the default because it cannot be verified
+  -- without a real terminal: the escape sequence goes to the terminal
+  -- emulator, so any headless or script-driven test silently proves nothing.
+  -- To try it, set this to true, restart nvim, yank a line, and paste it into
+  -- a Windows app. If it lands, keep it -- copy becomes free. If not, set it
+  -- back. Inside tmux it also needs `set -g set-clipboard on`.
+  local use_osc52_copy = false
+
+  local yank = vim.fn.exepath("win32yank.exe")
+  if yank ~= "" then
+    local copy_cmd, paste_cmd
+    paste_cmd = { yank, "-o", "--lf" }
+
+    if use_osc52_copy then
+      local ok, osc52 = pcall(require, "vim.ui.clipboard.osc52")
+      if ok then copy_cmd = osc52.copy("+") end
+    end
+    copy_cmd = copy_cmd or { yank, "-i", "--crlf" }
+
     vim.g.clipboard = {
-      name = "win32yank-wsl",
-      copy = {
-        ["+"] = { "win32yank.exe", "-i", "--crlf" },
-        ["*"] = { "win32yank.exe", "-i", "--crlf" },
-      },
-      paste = {
-        ["+"] = { "win32yank.exe", "-o", "--lf" },
-        ["*"] = { "win32yank.exe", "-o", "--lf" },
-      },
+      name = use_osc52_copy and "wsl-osc52-copy/win32yank-paste" or "wsl-win32yank",
+      copy = { ["+"] = copy_cmd, ["*"] = copy_cmd },
+      paste = { ["+"] = paste_cmd, ["*"] = paste_cmd },
+      -- Deliberately 0. Caching would make paste instant, but nvim would then
+      -- serve its own stale value after you copy something in Windows --
+      -- trading a correctness bug for latency. win32yank is the latency fix.
       cache_enabled = 0,
     }
-  else
-    -- Fallback with no extra install. PowerShell paste costs ~200ms, which is
-    -- noticeable on a held p; add win32yank to neovim.nix to remove that.
-    -- [char]13 is used instead of a PowerShell backtick-r escape so this line
-    -- survives being copied through shells that would eat the backtick.
-    local clip = "/mnt/c/Windows/System32/clip.exe"
-    local pwsh = "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
-    if vim.fn.executable(clip) == 1 and vim.fn.executable(pwsh) == 1 then
-      local paste = {
-        pwsh, "-NoProfile", "-NoLogo", "-Command",
-        "[Console]::Out.Write($(Get-Clipboard -Raw).Replace([char]13,''))",
-      }
-      vim.g.clipboard = {
-        name = "wsl-interop",
-        copy = { ["+"] = { clip }, ["*"] = { clip } },
-        paste = { ["+"] = paste, ["*"] = paste },
-        cache_enabled = 0,
-      }
-    end
   end
+  -- If win32yank is absent (nix generation not switched yet), fall through to
+  -- nvim's autodetection rather than wiring a path known to be broken here:
+  -- autodetect picks wl-copy, which fails loudly with "This seat has no
+  -- keyboard" instead of silently corrupting the clipboard.
 end
 
 vim.opt.termguicolors = true
