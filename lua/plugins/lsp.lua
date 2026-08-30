@@ -54,9 +54,9 @@ return {
 				signs = {
 					text = {
 						[vim.diagnostic.severity.ERROR] = "✘",
-						[vim.diagnostic.severity.WARN]  = "▲",
-						[vim.diagnostic.severity.HINT]  = "⚑",
-						[vim.diagnostic.severity.INFO]  = "»",
+						[vim.diagnostic.severity.WARN] = "▲",
+						[vim.diagnostic.severity.HINT] = "⚑",
+						[vim.diagnostic.severity.INFO] = "»",
 					},
 				},
 			})
@@ -158,14 +158,15 @@ return {
 					end
 					local params = vim.lsp.util.make_range_params(0, "utf-16")
 					params.context = { only = { "source.organizeImports" }, diagnostics = {} }
-					local results = vim.lsp.buf_request_sync(
-						ev.buf, "textDocument/codeAction", params, 1000)
+					local results = vim.lsp.buf_request_sync(ev.buf, "textDocument/codeAction", params, 1000)
 					for client_id, res in pairs(results or {}) do
 						for _, action in pairs(res.result or {}) do
 							if action.edit then
 								local client = vim.lsp.get_client_by_id(client_id)
 								vim.lsp.util.apply_workspace_edit(
-									action.edit, client and client.offset_encoding or "utf-16")
+									action.edit,
+									client and client.offset_encoding or "utf-16"
+								)
 							end
 						end
 					end
@@ -197,6 +198,9 @@ return {
 					end
 				end,
 			})
+
+			-- any lsps that need to be explicitly enabled can go here.
+			vim.lsp.enable("nixd")
 		end,
 	},
 
@@ -208,21 +212,51 @@ return {
 		build = ":TSUpdate",
 		config = function()
 			local ensure = {
-				"bash", "c", "html", "javascript", "json", "lua", "luadoc", "luap",
-				"markdown", "markdown_inline", "python", "query", "regex", "tsx",
-				"typescript", "vim", "vimdoc", "yaml", "go",
+				"bash",
+				"c",
+				"html",
+				"javascript",
+				"json",
+				"lua",
+				"luadoc",
+				"luap",
+				"markdown",
+				"markdown_inline",
+				"python",
+				"query",
+				"regex",
+				"tsx",
+				"typescript",
+				"vim",
+				"vimdoc",
+				"yaml",
+				"go",
 				-- Rust + the formats it lives in
-				"rust", "toml", "ron",
+				"rust",
+				"toml",
+				"ron",
 				-- Go's satellite files (gopls diagnoses these; TS highlights them)
-				"gomod", "gosum", "gowork", "gotmpl",
+				"gomod",
+				"gosum",
+				"gowork",
+				"gotmpl",
 				-- The rest of the daily rotation
-				"nix", "terraform", "hcl", "dockerfile", "make",
-				"diff", "git_config", "gitcommit", "gitignore",
+				"nix",
+				"terraform",
+				"hcl",
+				"dockerfile",
+				"make",
+				"diff",
+				"git_config",
+				"gitcommit",
+				"gitignore",
 			}
 			local installed = require("nvim-treesitter.config").get_installed()
-			local missing = vim.iter(ensure):filter(function(p)
-				return not vim.tbl_contains(installed, p)
-			end):totable()
+			local missing = vim.iter(ensure)
+				:filter(function(p)
+					return not vim.tbl_contains(installed, p)
+				end)
+				:totable()
 			if #missing > 0 then
 				require("nvim-treesitter").install(missing)
 			end
@@ -257,18 +291,20 @@ return {
 
 			-- Move
 			local move_map = function(lhs, fn, q)
-				vim.keymap.set({ "n", "x", "o" }, lhs, function() fn(q) end)
+				vim.keymap.set({ "n", "x", "o" }, lhs, function()
+					fn(q)
+				end)
 			end
-			move_map("]f", move.goto_next_start,     "@function.outer")
-			move_map("]c", move.goto_next_start,     "@class.outer")
-			move_map("]a", move.goto_next_start,     "@parameter.inner")
-			move_map("]F", move.goto_next_end,       "@function.outer")
-			move_map("]C", move.goto_next_end,       "@class.outer")
+			move_map("]f", move.goto_next_start, "@function.outer")
+			move_map("]c", move.goto_next_start, "@class.outer")
+			move_map("]a", move.goto_next_start, "@parameter.inner")
+			move_map("]F", move.goto_next_end, "@function.outer")
+			move_map("]C", move.goto_next_end, "@class.outer")
 			move_map("[f", move.goto_previous_start, "@function.outer")
 			move_map("[c", move.goto_previous_start, "@class.outer")
 			move_map("[a", move.goto_previous_start, "@parameter.inner")
-			move_map("[F", move.goto_previous_end,   "@function.outer")
-			move_map("[C", move.goto_previous_end,   "@class.outer")
+			move_map("[F", move.goto_previous_end, "@function.outer")
+			move_map("[C", move.goto_previous_end, "@class.outer")
 
 			-- Select
 			local sel_map = function(lhs, q)
@@ -298,14 +334,14 @@ return {
 					local node = vim.treesitter.get_node({ pos = { sr, sc } })
 					while node do
 						local nr1, nc1, nr2, nc2 = node:range()
-						if nr1 < sr or (nr1 == sr and nc1 < sc)
-							or nr2 > er + 1 or (nr2 == er + 1 and nc2 > ec + 1)
-						then
+						if nr1 < sr or (nr1 == sr and nc1 < sc) or nr2 > er + 1 or (nr2 == er + 1 and nc2 > ec + 1) then
 							break
 						end
 						node = node:parent()
 					end
-					if not node then return end
+					if not node then
+						return
+					end
 					local nr1, nc1, nr2, nc2 = node:range()
 					vim.cmd("normal! \27")
 					vim.api.nvim_win_set_cursor(0, { nr1 + 1, nc1 })
@@ -314,7 +350,9 @@ return {
 				else
 					-- Operator-pending or normal: select smallest enclosing node
 					local node = vim.treesitter.get_node()
-					if not node then return end
+					if not node then
+						return
+					end
 					local sr, sc, er, ec = node:range()
 					vim.api.nvim_win_set_cursor(0, { sr + 1, sc })
 					vim.cmd("normal! v")
@@ -333,5 +371,4 @@ return {
 			end, { desc = "Swap parameter with previous" })
 		end,
 	},
-
 }

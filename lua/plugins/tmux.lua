@@ -2,9 +2,16 @@
 -- tmux panes without you having to think about which one you are in.
 --
 -- Was `lazy = false` and cost 4.83 ms of every startup — the most expensive
--- eager plugin here — to register nothing but keymaps. lazy.nvim's `keys`
--- creates lightweight stubs and loads the plugin on first press, so the cost
--- moves to the first time you actually navigate.
+-- eager plugin here — to register nothing but keymaps.
+--
+-- It is NOT loadable on `keys`, though, and that mistake cost a working tmux
+-- integration: tmux.conf gates <C-hjkl> on `#{@pane-is-vim}`, a pane option
+-- that smart-splits sets in mux.on_init() during setup(). Load on keypress and
+-- setup never runs, so the flag is never set, so tmux never forwards the key,
+-- so setup never runs. Deadlock; navigation silently becomes pane-switching.
+--
+-- VeryLazy is the compromise: off the startup critical path, but setup() (and
+-- therefore the pane marker) still happens without user input.
 --
 -- The functions are referenced through a wrapper rather than
 -- `require("smart-splits").move_cursor_left` directly: spec files are
@@ -18,6 +25,7 @@ end
 
 return {
 	"mrjones2014/smart-splits.nvim",
+	event = "VeryLazy",
 	opts = {
 		at_edge = "stop", -- or 'wrap' to cycle through
 		multiplexer_integration = "tmux",
