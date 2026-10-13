@@ -11,8 +11,8 @@
 -- programs.neovim.extraPackages. Those are NOT on your interactive PATH --
 -- home-manager wraps them into the nvim binary's own PATH -- so
 -- `command -v gopls` failing in a shell does not mean nvim cannot see it.
--- Currently provided: lua-language-server, gopls, nil, stylua, black,
--- ripgrep, fd, luarocks, gcc, gnumake, nodejs, python3.
+-- Nix uses nixd; nixfmt, statix and deadnix are supplied by the same module.
+-- See neovim.nix for the complete package list.
 --
 -- To add a server: add the package in neovim.nix, rebuild, then add an entry to
 -- `servers` below. Every server is gated on its executable actually existing,
@@ -63,6 +63,18 @@ return {
       -- cmd   = executable that must exist for it to be enabled
       -- opts  = per-server settings
       ------------------------------------------------------------------
+      -- The NixOS wrapper selects the actual integrated system/HM evaluation.
+      -- Project .nvim.lua files may add their own options (e.g. flake-parts).
+      local nixd_options = {}
+      if vim.env.NIXD_NIXOS_FLAKE and vim.env.NIXD_NIXOS_HOST then
+        local system = ("(builtins.getFlake %q).nixosConfigurations.%q")
+            :format(vim.env.NIXD_NIXOS_FLAKE, vim.env.NIXD_NIXOS_HOST)
+        nixd_options = {
+          nixos = { expr = system .. ".options" },
+          home_manager = { expr = system .. ".options.home-manager.users.type.getSubOptions []" },
+        }
+      end
+
       local servers = {
         lua_ls = {
           cmd = "lua-language-server",
@@ -98,7 +110,42 @@ return {
         },
 
         -- Nix
-        nil_ls = { cmd = "nil", opts = {} },
+        nixd = {
+          cmd = "nixd",
+          opts = {
+            settings = {
+              nixd = {
+                formatting = { command = { "nixfmt" } },
+                options = nixd_options,
+              },
+            },
+          },
+        },
+
+        -- Rust. The binary comes from nixpkgs via neovim.nix, NOT from rustup:
+        -- rustup's `rust-analyzer` shim is on PATH and passes the executable()
+        -- gate below, then fails on every call with "Unknown binary
+        -- 'rust-analyzer' in official toolchain". If goto-definition stops
+        -- working, check which one is winning: `rust-analyzer --version`
+        -- should print a version, not an error.
+        rust_analyzer = {
+          cmd = "rust-analyzer",
+          opts = {
+            settings = {
+              ["rust-analyzer"] = {
+                cargo = { allFeatures = true, buildScripts = { enable = true } },
+                procMacro = { enable = true },
+                check = { command = "clippy" },
+                inlayHints = {
+                  bindingModeHints = { enable = true },
+                  closureReturnTypeHints = { enable = "always" },
+                  parameterHints = { enable = true },
+                  typeHints = { enable = true },
+                },
+              },
+            },
+          },
+        },
 
         -- Python. Not installed yet -- see the note at the bottom of this file.
         -- Declared now so that adding the package to neovim.nix is the only
@@ -129,7 +176,12 @@ return {
       local enabled, missing = {}, {}
       for name, def in pairs(servers) do
         if vim.fn.executable(def.cmd) == 1 then
-          vim.lsp.config(name, def.opts or {})
+          local opts = def.opts or {}
+          if name == "nixd" then
+            -- exrc may run before this lazy plugin: project settings win over defaults.
+            opts = vim.tbl_deep_extend("force", opts, vim.lsp.config.nixd or {})
+          end
+          vim.lsp.config(name, opts)
           table.insert(enabled, name)
         else
           table.insert(missing, name)
@@ -166,8 +218,12 @@ return {
 
           vim.keymap.set("n", "gt", vim.lsp.buf.type_definition,
             vim.tbl_extend("force", opts, { desc = "Go to type definition" }))
-          vim.keymap.set("n", "<C-k>", vim.lsp.buf.signature_help,
-            vim.tbl_extend("force", opts, { desc = "Signature help" }))
+          -- NOTE: no <C-k> here. A buffer-local map wins over a global one, so
+          -- mapping signature help to <C-k> on LspAttach silently killed
+          -- smart-splits' "move to the split above" (lua/plugins/smart-splits.lua)
+          -- in exactly the buffers you edit code in. Signature help is still
+          -- reachable: nvim 0.11 binds it to i_CTRL-S by default (:h
+          -- lsp-defaults), and K gives hover.
 
           if vim.lsp.inlay_hint then
             vim.keymap.set("n", "<leader>ih", function()

@@ -62,7 +62,19 @@ if vim.fn.has("wsl") == 1 then
   -- To try it, set this to true, restart nvim, yank a line, and paste it into
   -- a Windows app. If it lands, keep it -- copy becomes free. If not, set it
   -- back. Inside tmux it also needs `set -g set-clipboard on`.
-  local use_osc52_copy = false
+  --
+  -- OVER SSH, OSC 52 IS NOT AN OPTIMISATION, IT IS THE ONLY THING THAT WORKS.
+  -- win32yank runs on THIS box through Windows interop, so it reads and writes
+  -- the clipboard of the machine nvim is running on. Sitting at that machine
+  -- that is the right clipboard. Connected from a laptop over ssh it is the
+  -- WRONG ONE: a yank lands in the devbox's clipboard, nothing visibly fails,
+  -- and the text never reaches the laptop you are trying to paste into. That
+  -- is the "copy does not work" symptom, and it is not a broken clipboard --
+  -- it is a clipboard on the wrong computer. OSC 52 escapes travel back up the
+  -- ssh stream to the terminal emulator that is actually in front of you, so
+  -- they land on the laptop. Hence: ssh implies OSC 52, unconditionally.
+  local over_ssh = (vim.env.SSH_TTY or vim.env.SSH_CONNECTION) ~= nil
+  local use_osc52_copy = over_ssh
 
   local yank = vim.fn.exepath("win32yank.exe")
   if yank ~= "" then
@@ -75,8 +87,23 @@ if vim.fn.has("wsl") == 1 then
     end
     copy_cmd = copy_cmd or { yank, "-i", "--crlf" }
 
+    -- PASTE OVER SSH IS DELIBERATELY NOT win32yank, for the same reason copy
+    -- is not: it would serve the devbox's clipboard. There is no remote paste
+    -- to replace it with -- OSC 52 *reads* are a documented security hazard
+    -- (any process writing to your tty could exfiltrate the clipboard) and
+    -- Windows Terminal does not answer them, so osc52.paste would simply hang.
+    -- So "+p and "*p return nvim's own register, which is what you want for
+    -- text yanked inside nvim, and pasting FROM the laptop is the terminal's
+    -- job: Ctrl+Shift+V. nvim 0.11 handles bracketed paste natively, so that
+    -- arrives correctly indented in insert mode without :set paste.
+    if over_ssh then
+      paste_cmd = function()
+        return vim.split(vim.fn.getreg('"'), "\n", { plain = true })
+      end
+    end
+
     vim.g.clipboard = {
-      name = use_osc52_copy and "wsl-osc52-copy/win32yank-paste" or "wsl-win32yank",
+      name = use_osc52_copy and "ssh-osc52-copy/register-paste" or "wsl-win32yank",
       copy = { ["+"] = copy_cmd, ["*"] = copy_cmd },
       paste = { ["+"] = paste_cmd, ["*"] = paste_cmd },
       -- Deliberately 0. Caching would make paste instant, but nvim would then
