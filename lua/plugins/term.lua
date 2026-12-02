@@ -21,7 +21,7 @@ local function buffer_dir()
 		return project_cwd()
 	end
 
-	-- strip URI schemes: oil:///path, fugitive:///path, term:///path//123:fish
+	-- strip URI schemes: oil:///path, fugitive:///path, term:///path//123:bash
 	name = name:gsub("^%a[%w+.%-]*://", "")
 	if vim.bo.buftype == "terminal" then
 		name = name:gsub("//%d+:.*$", "")
@@ -69,9 +69,8 @@ return {
 	lazy = false,
 	config = function()
 		require("terminal").setup({
-			-- Shell config (fish on Linux)
 			shell = {
-				shell = "fish",
+				shell = "bash",
 				shellcmdflag = "-c",
 				shellredir = ">%s 2>&1",
 				shellpipe = "2>&1 | tee",
@@ -79,7 +78,7 @@ return {
 				shellxquote = "",
 			},
 			-- argv used by termopen for direct invocation
-			shell_argv = { "fish" },
+			shell_argv = { "bash" },
 
 			toggleterm = {
 				size = 10,
