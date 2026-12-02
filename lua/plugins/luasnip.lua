@@ -9,7 +9,7 @@ return {
 	-- blink.cmp drives expansion + tab-jumping; LuaSnip just provides the snippet engine
 	config = function()
 		require("luasnip.loaders.from_lua").lazy_load({
-			paths = { "~/.config/nvim/snippets" },
+			paths = { require("config.nix").config_dir .. "/snippets" },
 		})
 	end,
 }

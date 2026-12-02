@@ -1,9 +1,12 @@
+local nix = require("config.nix")
+
 return {
 	-- Mason. The repo moved from williamboman/ to the mason-org/ organisation
 	-- (mason 2.x); GitHub still redirects the old URL, which is why this kept
 	-- working, but redirects are not a dependency to rely on.
 	{
 		"mason-org/mason.nvim",
+		cond = not nix.active,
 		cmd = "Mason",
 		keys = {
 			{ "<leader>cm", "<cmd>Mason<cr>", desc = "Mason" },
@@ -23,6 +26,7 @@ return {
 	-- mason-lspconfig: auto-enables installed servers via vim.lsp.enable() (Nvim 0.11+)
 	{
 		"mason-org/mason-lspconfig.nvim",
+		cond = not nix.active,
 		dependencies = { "mason.nvim", "neovim/nvim-lspconfig" },
 		-- Matches nvim-lspconfig's own trigger. This plugin's whole job is to
 		-- call vim.lsp.enable() for installed servers, which only matters once
@@ -46,6 +50,10 @@ return {
 		"neovim/nvim-lspconfig",
 		event = { "BufReadPre", "BufNewFile" },
 		config = function()
+			if nix.active then
+				vim.lsp.enable(nix.get({}, "info", "lsp_servers"))
+			end
+
 			vim.diagnostic.config({
 				underline = true,
 				update_in_insert = false,
@@ -257,7 +265,7 @@ return {
 					return not vim.tbl_contains(installed, p)
 				end)
 				:totable()
-			if #missing > 0 then
+			if #missing > 0 and not nix.active then
 				require("nvim-treesitter").install(missing)
 			end
 

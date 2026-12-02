@@ -14,7 +14,7 @@ return {
 				{ section = "startup" },
 			},
 			preset = {
-				header = table.concat(vim.fn.readfile(vim.fn.stdpath("config") .. "/header"), "\n")
+				header = table.concat(vim.fn.readfile(require("config.nix").config_dir .. "/header"), "\n")
 			}
 		},
 		explorer = { enabled = true }, -- File explorer
