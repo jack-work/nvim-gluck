@@ -11,6 +11,7 @@
 --   config/lsplog.lua     LSP logging, capped (it had grown to 350 MB)
 --   config/insert.lua     insert-mode helpers
 --   config/msg_router.lua ext_messages -> vim.notify
+--   config/logfind.lua   :LogFind, a picker over the captain's log index
 --   config/pyenv.lua      point pyright at the project's real interpreter
 --
 -- Order matters in three places: clipboard runs before plugins so nothing
@@ -27,3 +28,4 @@ require("config.indent").setup()
 require("config.keymaps").setup()
 require("config.lsplog").setup()
 require("config.insert").setup()
+require("config.logfind").setup()
